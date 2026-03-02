@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Neon Dash">
+    <meta name="theme-color" content="#050505">
+    
+    <!-- Manifest Link (Inline for simplicity) -->
+    <link rel="manifest" href="data:application/json;base64,ewogICJuYW1lIjogIk5lb24gRGFzaDogR3Jhdml0eSBFZGdlIiwKICAic2hvcnRfbmFtZSI6ICJOZW9uIERhc2giLAogICJzdGFydF91cmwiOiAiLiIsCiAgImRpc3BsYXkiOiAic3RhbmRhbG9uZSIsCiAgImJhY2tncm91bmRfY29sb3IiOiAiIzA1MDUwNSIsCiAgInRoZW1lX2NvbG9yIjogIiMwNTA1MDUiLAogICJvcmllbnRhdGlvbiI6ICJwb3J0cmFpdCIKfQ==">
+
+    <title>Neon Dash: Pro App Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Orbitron', sans-serif;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            overscroll-behavior: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+
+        .score-box {
+            position: absolute;
+            top: env(safe-area-inset-top, 30px);
+            font-size: 2rem;
+            color: #00f2ff;
+            font-weight: bold;
+            text-shadow: 0 0 15px #00f2ff;
+            z-index: 5;
+        }
+
+        .menu-card {
+            background: rgba(0, 0, 0, 0.9);
+            border: 3px solid #ff00ea;
+            padding: 2.5rem;
+            border-radius: 30px;
+            text-align: center;
+            pointer-events: auto;
+            box-shadow: 0 0 70px rgba(255, 0, 234, 0.4);
+            max-width: 85%;
+            width: 340px;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #ff00ea, #7000ff);
+            color: white;
+            border: none;
+            padding: 20px;
+            font-size: 1.5rem;
+            border-radius: 20px;
+            cursor: pointer;
+            margin-top: 20px;
+            text-transform: uppercase;
+            font-weight: 800;
+            width: 100%;
+            box-shadow: 0 8px 0px #9d008f;
+            transition: all 0.1s;
+        }
+
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 4px 0px #9d008f;
+        }
+
+        .hidden { display: none !important; }
+        
+        @keyframes flash {
+            0% { background: white; opacity: 0.5; }
+            100% { background: transparent; opacity: 0; }
+        }
+
+        .flash-effect {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 100;
+            animation: flash 0.3s ease-out;
+        }
+
+        #installBtn {
+            background: #00f2ff;
+            color: black;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            margin-top: 15px;
+            font-weight: bold;
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body id="gameBody">
+
+    <div id="flashOverlay"></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="ui-overlay">
+        <div id="scoreDisplay" class="score-box hidden">0</div>
+        
+        <div id="startMenu" class="menu-card">
+            <h1 class="text-4xl mb-1 text-cyan-400 font-bold">NEON DASH</h1>
+            <p class="text-pink-500 font-bold text-xs tracking-widest mb-6 uppercase">Pro App Edition</p>
+            
+            <button class="btn" id="mainPlayBtn">PLAY</button>
+            <button id="installBtn" class="hidden">INSTALL APP</button>
+            
+            <p class="text-gray-500 text-[10px] mt-6 italic">Tip: Tap anywhere to flip gravity!</p>
+        </div>
+
+        <div id="gameOverMenu" class="menu-card hidden">
+            <h2 class="text-4xl mb-2 text-red-600 font-bold italic">RECKED!</h2>
+            <div class="flex justify-around mb-6 mt-4">
+                <div>
+                    <p class="text-gray-400 text-xs">SCORE</p>
+                    <p class="text-white text-3xl font-bold" id="finalScore">0</p>
+                </div>
+                <div>
+                    <p class="text-gray-400 text-xs">BEST</p>
+                    <p class="text-cyan-400 text-3xl font-bold" id="bestScore">0</p>
+                </div>
+            </div>
+            <button class="btn" id="retryBtn">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        // PWA Installation Logic
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('installBtn').classList.remove('hidden');
+        });
+
+        document.getElementById('installBtn').addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') document.getElementById('installBtn').classList.add('hidden');
+                deferredPrompt = null;
+            }
+        });
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const flashOverlay = document.getElementById('flashOverlay');
+        
+        let gameRunning = false;
+        let score = 0;
+        let bestScore = localStorage.getItem('neonDashPro') || 0;
+        let speed = 7.5;
+        let frameCount = 0;
+        let themeColor = '#00f2ff';
+        let obstacleColor = '#ff00ea';
+        const colors = ['#00f2ff', '#00ff00', '#ffff00', '#ff3300', '#ff00ea', '#9900ff', '#ffffff', '#00ffcc'];
+
+        const player = {
+            x: 0,
+            y: 0,
+            size: 26,
+            gravity: 0.95,
+            velocity: 0,
+            onCeiling: false,
+            rotation: 0
+        };
+
+        let obstacles = [];
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.x = canvas.width * 0.15;
+            if(!gameRunning) player.y = canvas.height / 2;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function handleAction(e) {
+            if (e && e.type === 'touchstart') e.preventDefault();
+            if (!gameRunning) return;
+            
+            player.onCeiling = !player.onCeiling;
+            player.velocity = player.onCeiling ? -16 : 16;
+            
+            if (navigator.vibrate) navigator.vibrate(15);
+        }
+
+        window.addEventListener('mousedown', handleAction);
+        window.addEventListener('touchstart', handleAction, { passive: false });
+
+        document.getElementById('mainPlayBtn').onclick = startGame;
+        document.getElementById('retryBtn').onclick = startGame;
+
+        function triggerFlash() {
+            flashOverlay.classList.remove('flash-effect');
+            void flashOverlay.offsetWidth;
+            flashOverlay.classList.add('flash-effect');
+        }
+
+        function startGame() {
+            gameRunning = true;
+            score = 0;
+            speed = 7.5;
+            obstacles = [];
+            player.y = canvas.height / 2;
+            player.velocity = 0;
+            player.onCeiling = false;
+            frameCount = 0;
+            themeColor = '#00f2ff';
+            obstacleColor = '#ff00ea';
+            
+            document.getElementById('startMenu').classList.add('hidden');
+            document.getElementById('gameOverMenu').classList.add('hidden');
+            scoreDisplay.classList.remove('hidden');
+            scoreDisplay.innerText = "0";
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        function createObstacle() {
+            const width = 40 + Math.random() * 20;
+            const h = 80 + Math.random() * (canvas.height * 0.45);
+            const isTop = Math.random() > 0.5;
+            
+            obstacles.push({
+                x: canvas.width + 100,
+                y: isTop ? 0 : canvas.height - h,
+                w: width,
+                h: h,
+                isMoving: score > 15 && Math.random() > 0.5,
+                moveDir: Math.random() > 0.5 ? 1 : -1,
+                moveSpeed: 2.5 + Math.random() * 2,
+                offset: 0,
+                color: obstacleColor
+            });
+        }
+
+        function update() {
+            frameCount++;
+            
+            player.velocity += player.onCeiling ? -player.gravity : player.gravity;
+            player.y += player.velocity;
+            player.rotation += 0.2;
+
+            if (player.y < 0) { player.y = 0; player.velocity = 0; }
+            if (player.y > canvas.height - player.size) { player.y = canvas.height - player.size; player.velocity = 0; }
+
+            let spawnRate = Math.max(20, 50 - Math.floor(score / 5));
+            if (frameCount % spawnRate === 0) createObstacle();
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                obs.x -= speed;
+
+                if (obs.isMoving) {
+                    obs.offset += obs.moveSpeed * obs.moveDir;
+                    if (obs.y + obs.offset < 0 || obs.y + obs.offset + obs.h > canvas.height) obs.moveDir *= -1;
+                }
+
+                const checkY = obs.y + obs.offset;
+
+                if (
+                    player.x + 4 < obs.x + obs.w &&
+                    player.x + player.size - 4 > obs.x &&
+                    player.y + 4 < checkY + obs.h &&
+                    player.y + player.size - 4 > checkY
+                ) {
+                    endGame();
+                    return;
+                }
+
+                if (obs.x + obs.w < -50) {
+                    obstacles.splice(i, 1);
+                    score++;
+                    scoreDisplay.innerText = score;
+                    
+                    if (score > 0 && score % 20 === 0) {
+                        speed += 1.5;
+                        themeColor = colors[Math.floor(Math.random() * colors.length)];
+                        obstacleColor = colors[Math.floor(Math.random() * colors.length)];
+                        triggerFlash();
+                    } else {
+                        speed += 0.05;
+                    }
+                }
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#050505';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Tech Grid
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 1;
+            const gridS = 60;
+            const ox = (frameCount * speed) % gridS;
+            for(let x = -ox; x < canvas.width; x += gridS) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+            }
+
+            // Obstacles
+            obstacles.forEach(obs => {
+                ctx.save();
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = obs.color;
+                ctx.fillStyle = obs.color;
+                ctx.fillRect(obs.x, obs.y + obs.offset, obs.w, obs.h);
+                ctx.restore();
+            });
+
+            // Player
+            ctx.save();
+            ctx.translate(player.x + player.size/2, player.y + player.size/2);
+            ctx.rotate(player.rotation);
+            ctx.shadowBlur = 25;
+            ctx.shadowColor = themeColor;
+            ctx.fillStyle = themeColor;
+            ctx.fillRect(-player.size/2, -player.size/2, player.size, player.size);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(-player.size/2, -player.size/2, player.size, player.size);
+            ctx.restore();
+        }
+
+        function endGame() {
+            gameRunning = false;
+            if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+            
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('neonDashPro', bestScore);
+            }
+            
+            document.getElementById('finalScore').innerText = score;
+            document.getElementById('bestScore').innerText = bestScore;
+            scoreDisplay.classList.add('hidden');
+            document.getElementById('gameOverMenu').classList.remove('hidden');
+        }
+
+        function gameLoop() {
+            if (!gameRunning) return;
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Register Simple Service Worker for Offline
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                self.addEventListener('install', e => e.waitUntil(caches.open('v1').then(c => c.addAll(['./']))));
+                self.addEventListener('fetch', e => e.respondWith(caches.match(e.request).then(r => r || fetch(e.request))));
+            `;
+            const blob = new Blob([swCode], {type: 'application/javascript'});
+            navigator.serviceWorker.register(URL.createObjectURL(blob));
+        }
+
+    </script>
+</body>
+</html>
